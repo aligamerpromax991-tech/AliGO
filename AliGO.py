@@ -6,7 +6,7 @@ import urllib.parse
 import uuid
 from datetime import datetime, timedelta
 from PIL import Image, ImageEnhance, ImageOps
-import requests
+import requests  # <--- Bu sətri əlavə edin
 import streamlit as st
 from supabase import Client, create_client
 
@@ -36,6 +36,7 @@ def get_user_limit(user_id):
   if user_id not in data:
     data[user_id] = {"remaining": 50, "reset_time": 0}
 
+  # 12 saat keçibsə limiti sıfırla
   if data[user_id]["remaining"] <= 0 and now >= data[user_id]["reset_time"]:
     data[user_id]["remaining"] = 50
     data[user_id]["reset_time"] = 0
@@ -59,6 +60,8 @@ def update_user_limit(user_id, remaining, reset_time):
     json.dump(data, f)
 
 
+# -----------------------------------------------
+
 # --- SƏHİFƏ TƏNZİMLƏMƏLƏRİ ---
 st.set_page_config(
     page_title="AliGo - Süni İntellekt və Media Mərkəzi",
@@ -66,12 +69,88 @@ st.set_page_config(
     layout="centered",
 )
 
-# --- GOOGLE SEARCH CONSOLE TƏSDİQ TEQİ ---
-st.markdown(
-    '<meta name="google-site-verification"'
-    ' content="TsPl52lFrDdkGSR5UfR0iePzgL3ODH-zHmzqprZudXM" />',
-    unsafe_allow_html=True,
-)
+# --- GİRİŞ EKRANI (SPLASH SCREEN - 5 SANİYƏ) ---
+if "splash_done" not in st.session_state:
+  st.session_state.splash_done = False
+
+if not st.session_state.splash_done:
+  splash_placeholder = st.empty()
+  with splash_placeholder.container():
+    st.markdown(
+        """
+            <style>
+            .coreline-splash {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 100vw;
+                height: 100vh;
+                background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                align-items: center;
+                z-index: 999999;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            }
+            .coreline-splash-title {
+                font-size: 3.6rem;
+                font-weight: 900;
+                letter-spacing: -0.5px;
+                background: linear-gradient(45deg, #00f2fe, #4facfe, #a855f7, #00f2fe);
+                background-size: 200% auto;
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                animation: splashShine 3s linear infinite, splashFade 0.8s ease-out;
+                margin-bottom: 0.35rem;
+            }
+            .coreline-splash-sub {
+                font-size: 1.05rem;
+                font-weight: 600;
+                color: #94a3b8;
+                letter-spacing: 3px;
+                text-transform: uppercase;
+                margin-bottom: 2.2rem;
+                animation: splashFade 1.1s ease-out;
+            }
+            .coreline-splash-sub span {
+                color: #00f2fe;
+            }
+            .coreline-spinner {
+                width: 50px;
+                height: 50px;
+                border: 4px solid rgba(0, 242, 254, 0.18);
+                border-top-color: #00f2fe;
+                border-bottom-color: #a855f7;
+                border-radius: 50%;
+                animation: corelineSpin 0.9s linear infinite;
+                box-shadow: 0 0 22px rgba(0, 242, 254, 0.35);
+            }
+            @keyframes corelineSpin {
+                0% { transform: rotate(0deg); }
+                100% { transform: rotate(360deg); }
+            }
+            @keyframes splashShine {
+                to { background-position: 200% center; }
+            }
+            @keyframes splashFade {
+                from { opacity: 0; transform: translateY(10px); }
+                to { opacity: 1; transform: translateY(0); }
+            }
+            </style>
+            <div class="coreline-splash">
+                <div class="coreline-splash-title">AliGo</div>
+                <div class="coreline-splash-sub">by <span>Coreline Technologies</span></div>
+                <div class="coreline-spinner"></div>
+            </div>
+            """,
+        unsafe_allow_html=True,
+    )
+    time.sleep(5)
+
+  splash_placeholder.empty()
+  st.session_state.splash_done = True
+  st.rerun()
 
 # --- GROQ VƏ SUPABASE QOŞULMASI ---
 GROQ_API_KEY = st.secrets.get("GROQ_API_KEY")
@@ -217,6 +296,7 @@ if "guest_plan" not in st.session_state:
 if "prev_plan" not in st.session_state:
   st.session_state.prev_plan = st.session_state.guest_plan
 
+# Pro rejimə keçid zamanı yalnız Pro seçildikdə toast bildirişi
 if st.session_state.guest_plan != st.session_state.prev_plan:
   if st.session_state.guest_plan == "Pro":
     st.toast(
@@ -743,6 +823,7 @@ limit_data = get_user_limit(user_name)
 st.sidebar.markdown(f"### ⚡ Limit: {limit_data['remaining']} / 50")
 st.sidebar.progress(max(0, limit_data["remaining"]) / 50.0)
 
+# Pro Rejimdə Yalnız Pro Aktiv Olanda Görünən Yan Panel Vizualı
 if st.session_state.guest_plan == "Pro":
   st.sidebar.markdown("---")
   st.sidebar.markdown(
@@ -759,6 +840,7 @@ if st.session_state.guest_plan == "Pro":
 if limit_data["remaining"] <= 0:
   reset_dt = datetime.fromtimestamp(limit_data["reset_time"])
   st.sidebar.error(f"Limit bitib! Yenilənmə: {reset_dt.strftime('%H:%M')}")
+# --------------------------------------------------------
 
 st.sidebar.markdown("---")
 st.sidebar.markdown(f"### 💬 {lang['history']}")
@@ -877,6 +959,7 @@ with col_top2:
       st.session_state.show_aliai = not st.session_state.show_aliai
       st.rerun()
 
+# Dinamik Logo Seçimi (Flash rejimində "AliGo", Pro rejimində "AliGo PRO")
 logo_class = (
     "aligo-logo-pro" if st.session_state.guest_plan == "Pro" else "aligo-logo"
 )
@@ -923,6 +1006,7 @@ with col_q4:
 
 st.markdown("<br>", unsafe_allow_html=True)
 
+# --- YALNIZ PRO REJİMDƏ AKTİV OLAN PSİXOLOJİ VİZUAL HİYLƏLƏR ---
 if st.session_state.guest_plan == "Pro":
   st.markdown(
       """
@@ -960,6 +1044,7 @@ if st.session_state.show_aliai:
     with placeholder.container():
       show_small_spinner()
 
+    # --- LİMİT YOXLAMASI 1 ---
     limit_data_check = get_user_limit(user_name)
     if limit_data_check["remaining"] > 0:
       selected_style = st.session_state.get("image_style", "Default")
@@ -991,6 +1076,7 @@ if st.session_state.show_aliai:
           f" doldurmusunuz. Lütfən **12 saat sonra** ({reset_dt.strftime('%H:%M')})"
           " yenidən cəhd edin."
       )
+    # ------------------------------------------
 
     placeholder.empty()
     current_chat["messages"].append({"role": "assistant", "content": response})
@@ -1168,6 +1254,7 @@ if st.session_state.show_aliai:
     with placeholder.container():
       show_small_spinner()
 
+    # --- LİMİT YOXLAMASI 2 ---
     limit_data_check2 = get_user_limit(user_name)
     if limit_data_check2["remaining"] > 0:
       selected_style = st.session_state.get("image_style", "Default")
@@ -1199,6 +1286,7 @@ if st.session_state.show_aliai:
           f" doldurmusunuz. Lütfən **12 saat sonra** ({reset_dt.strftime('%H:%M')})"
           " yenidən cəhd edin."
       )
+    # ------------------------------------------
 
     placeholder.empty()
     current_chat["messages"].append({"role": "assistant", "content": response})
@@ -1313,6 +1401,7 @@ else:
     with placeholder.container():
       show_small_spinner()
 
+    # --- LİMİT YOXLAMASI 3 ---
     limit_data_check3 = get_user_limit(user_name)
     if limit_data_check3["remaining"] > 0:
       selected_style = st.session_state.get("image_style", "Default")
@@ -1344,6 +1433,7 @@ else:
           f" doldurmusunuz. Lütfən **12 saat sonra** ({reset_dt.strftime('%H:%M')})"
           " yenidən cəhd edin."
       )
+    # ------------------------------------------
 
     placeholder.empty()
     current_chat["messages"].append({"role": "assistant", "content": ai_resp})
