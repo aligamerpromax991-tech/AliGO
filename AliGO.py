@@ -20,7 +20,7 @@ def get_cached_system_status():
   return {"status": "Online", "engine": "Groq Ultra-Speed"}
 
 
-# Disk oxuma/yazma əməliyyatlarını sürətləndirmək üçün sessiya keşi
+# Disk oxuma/yazma gecikməsini aradan qaldırmaq üçün sessiya keşi
 def get_user_limit(user_id):
   if not user_id:
     user_id = "guest_default"
@@ -45,6 +45,7 @@ def get_user_limit(user_id):
     st.session_state.cached_limits[user_id] = user_data
 
   now = datetime.now().timestamp()
+  # 12 saat keçibsə limiti sıfırla
   if user_data["remaining"] <= 0 and now >= user_data["reset_time"]:
     user_data = {"remaining": 50, "reset_time": 0}
     update_user_limit(user_id, 50, 0)
@@ -80,7 +81,7 @@ st.set_page_config(
     layout="centered",
 )
 
-# --- GİRİŞ EKRANI (SPLASH SCREEN - 2 SANİYƏ) ---
+# --- GİRİŞ EKRANI (SPLASH SCREEN) ---
 if "splash_done" not in st.session_state:
   st.session_state.splash_done = False
 
@@ -172,19 +173,13 @@ if not GROQ_API_KEY:
       " Settings->Secrets hissəsinə əlavə edin."
   )
 
-SUPABASE_URL = st.secrets.get(
-    "SUPABASE_URL", "https://supabase.co"
-)  # Öz layihə URL-inizi bura və ya Secrets-ə yazın
-SUPABASE_KEY = st.secrets.get(
-    "SUPABASE_KEY", "sb_publishable_dF7WkdLq8ohQrVkl4SDlHw_w_4os4pt"
-)
+SUPABASE_URL = "https://supabase.co"
+SUPABASE_KEY = "sb_publishable_dF7WkdLq8ohQrVkl4SDlHw_w_4os4pt"
 
 
 @st.cache_resource
 def init_supabase():
   try:
-    if "xyzcompany" in SUPABASE_URL:
-      return None
     return create_client(SUPABASE_URL, SUPABASE_KEY)
   except Exception:
     return None
@@ -197,7 +192,7 @@ st.markdown(
     """
     <style>
     .stApp {
-        background-image: linear-gradient(rgba(10, 15, 35, 0.45), rgba(5, 10, 25, 0.85)), 
+        background-image: linear-gradient(rgba(10, 15, 35, 0.4), rgba(5, 10, 25, 0.8)), 
                     url('https://unsplash.com');
         background-size: cover;
         background-position: center;
@@ -679,7 +674,7 @@ def generate_music_track(prompt_text):
   return selected_name, selected_url
 
 
-# --- OPTİMALLAŞDIRILMIŞ SÜRƏTLİ GROQ ENGINE ---
+# --- GROQ ENGINE (SİZİN ORİJİNAL MODELLƏRİNİZ + HTTP SESSION KEŞİ) ---
 @st.cache_resource
 def get_http_session():
   return requests.Session()
@@ -743,8 +738,9 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
       formatted_messages.append({"role": role, "content": str(content_val)})
 
   models_to_try = [
+      "openai/gpt-oss-120b",
       "llama-3.3-70b-versatile",
-      "llama-3.1-8b-instant",
+      "mixtral-8x7b-32768",
   ]
 
   session = get_http_session()
@@ -754,7 +750,7 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
         "model": model_name,
         "messages": formatted_messages,
         "temperature": st.session_state.ai_temp,
-        "max_tokens": 2048 if user_plan == "Flash" else 4096,
+        "max_tokens": 4096,
     }
     try:
       res = session.post(
@@ -766,7 +762,7 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
       if res.status_code == 200:
         return res.json()["choices"][0]["message"]["content"]
       else:
-        last_error = f"HTTP {res.status_code} ({res.text[:100]})"
+        last_error = f"HTTP {res.status_code}: {res.text}"
     except Exception as err:
       last_error = str(err)
       continue
