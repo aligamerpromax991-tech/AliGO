@@ -6,17 +6,12 @@ import urllib.parse
 import uuid
 from datetime import datetime, timedelta
 from PIL import Image, ImageEnhance, ImageOps
-import requests  # <--- Bu sətri əlavə edin
+import requests
 import streamlit as st
 from supabase import Client, create_client
 
-# --- SMART CACHING VƏ LİMİT SİSTEMİ FUNKSİYALARI ---
+# --- LİMİT SİSTEMİ FUNKSİYALARI ---
 LIMIT_FILE = "aligo_limits.json"
-
-
-@st.cache_data(ttl=60)
-def get_cached_system_status():
-  return {"status": "Online", "engine": "Groq Ultra-Speed"}
 
 
 def get_user_limit(user_id):
@@ -161,7 +156,7 @@ if not GROQ_API_KEY:
       " Settings->Secrets hissəsinə əlavə edin."
   )
 
-SUPABASE_URL = "https://iqfxtorbnjvnqsdgloyd.supabase.co"
+SUPABASE_URL = "https://supabase.co"
 SUPABASE_KEY = "sb_publishable_dF7WkdLq8ohQrVkl4SDlHw_w_4os4pt"
 
 supabase: Client = None
@@ -170,13 +165,13 @@ try:
 except Exception as e:
   st.error(f"Supabase Qoşulma Xətası: {e}")
 
-# --- STİLLƏR VƏ PRO PSİXOLOJİ VİZUAL ANİMASİYALAR ---
+# --- STİLLƏR VƏ PRO PSİXOLOJİ VİZUAL ANİMASİYALAR (YENİ İL ARXA PLANI) ---
 st.markdown(
     """
     <style>
     .stApp {
-        background-image: linear-gradient(rgba(10, 15, 35, 0.4), rgba(5, 10, 25, 0.8)), 
-                    url('https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=3840&q=100');
+        background-image: linear-gradient(rgba(10, 15, 35, 0.45), rgba(5, 10, 25, 0.8)), 
+                    url('https://unsplash.com');
         background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
@@ -611,7 +606,7 @@ def generate_image_url(prompt_text, style="Default"):
   full_prompt = prompt_text + style_modifiers.get(style, "")
   encoded_prompt = urllib.parse.quote(full_prompt)
   return (
-      f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=1024&nologo=true&seed={uuid.uuid4().int % 10000}"
+      f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&nologo=true&seed={uuid.uuid4().int % 10000}"
   )
 
 
@@ -641,19 +636,19 @@ def generate_music_track(prompt_text):
   tracks = [
       (
           "Lo-Fi Chill Beat",
-          "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+          "https://soundhelix.com",
       ),
       (
           "Cyberpunk Synthwave",
-          "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
+          "https://soundhelix.com",
       ),
       (
           "Epic Cinematic Orchestra",
-          "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
+          "https://soundhelix.com",
       ),
       (
           "Modern Trap Beat",
-          "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3",
+          "https://soundhelix.com",
       ),
   ]
   import random
@@ -737,7 +732,7 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
     }
     try:
       res = requests.post(
-          "https://api.groq.com/openai/v1/chat/completions",
+          "https://groq.com",
           json=payload,
           headers=headers,
           timeout=15,
@@ -1430,11 +1425,4 @@ else:
       reset_dt = datetime.fromtimestamp(limit_data_check3["reset_time"])
       ai_resp = (
           "🛑 **Limitiniz bitdi!** Siz günlük 50 sual limitinizi"
-          f" doldurmusunuz. Lütfən **12 saat sonra** ({reset_dt.strftime('%H:%M')})"
-          " yenidən cəhd edin."
-      )
-    # ------------------------------------------
-
-    placeholder.empty()
-    current_chat["messages"].append({"role": "assistant", "content": ai_resp})
-    st.rerun()
+          f" doldurmusunuz
