@@ -80,7 +80,7 @@ st.set_page_config(
     layout="centered",
 )
 
-# --- GİRİŞ EKRANI (SPLASH SCREEN - 2 SANİYƏYƏ ENDİRİLDİ) ---
+# --- GİRİŞ EKRANI (SPLASH SCREEN - 2 SANİYƏ) ---
 if "splash_done" not in st.session_state:
   st.session_state.splash_done = False
 
@@ -172,13 +172,19 @@ if not GROQ_API_KEY:
       " Settings->Secrets hissəsinə əlavə edin."
   )
 
-SUPABASE_URL = "https://supabase.co"
-SUPABASE_KEY = "sb_publishable_dF7WkdLq8ohQrVkl4SDlHw_w_4os4pt"
+SUPABASE_URL = st.secrets.get(
+    "SUPABASE_URL", "https://supabase.co"
+)  # Öz layihə URL-inizi bura və ya Secrets-ə yazın
+SUPABASE_KEY = st.secrets.get(
+    "SUPABASE_KEY", "sb_publishable_dF7WkdLq8ohQrVkl4SDlHw_w_4os4pt"
+)
 
 
 @st.cache_resource
 def init_supabase():
   try:
+    if "xyzcompany" in SUPABASE_URL:
+      return None
     return create_client(SUPABASE_URL, SUPABASE_KEY)
   except Exception:
     return None
@@ -191,7 +197,7 @@ st.markdown(
     """
     <style>
     .stApp {
-        background-image: linear-gradient(rgba(10, 15, 35, 0.4), rgba(5, 10, 25, 0.8)), 
+        background-image: linear-gradient(rgba(10, 15, 35, 0.45), rgba(5, 10, 25, 0.85)), 
                     url('https://unsplash.com');
         background-size: cover;
         background-position: center;
@@ -736,7 +742,6 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
     else:
       formatted_messages.append({"role": role, "content": str(content_val)})
 
-  # Groq-da ən sürətli və stabil işləyən modellər önə çəkildi
   models_to_try = [
       "llama-3.3-70b-versatile",
       "llama-3.1-8b-instant",
@@ -756,12 +761,12 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
           "https://groq.com",
           json=payload,
           headers=headers,
-          timeout=8,
+          timeout=10,
       )
       if res.status_code == 200:
         return res.json()["choices"][0]["message"]["content"]
       else:
-        last_error = f"HTTP {res.status_code}"
+        last_error = f"HTTP {res.status_code} ({res.text[:100]})"
     except Exception as err:
       last_error = str(err)
       continue
@@ -1031,7 +1036,7 @@ if st.session_state.guest_plan == "Pro":
   )
 
 
-# --- ÜMUMİ CAVAB EMALI FUNKSİYASI (TƏKRARLARI AZALDIR) ---
+# --- ÜMUMİ CAVAB EMALI FUNKSİYASI ---
 def process_user_request(prompt_text, current_chat):
   placeholder = st.empty()
   with placeholder.container():
