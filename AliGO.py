@@ -1,13 +1,12 @@
 import io
 import json
 import os
-import random
 import time
 import urllib.parse
 import uuid
 from datetime import datetime, timedelta
 from PIL import Image, ImageEnhance, ImageOps
-import requests
+import requests  # <--- Bu sətri əlavə edin
 import streamlit as st
 from supabase import Client, create_client
 
@@ -20,59 +19,48 @@ def get_cached_system_status():
   return {"status": "Online", "engine": "Groq Ultra-Speed"}
 
 
-# Disk oxuma/yazma gecikməsini aradan qaldırmaq üçün sessiya keşi
 def get_user_limit(user_id):
   if not user_id:
     user_id = "guest_default"
-
-  if (
-      "cached_limits" in st.session_state
-      and user_id in st.session_state.cached_limits
-  ):
-    user_data = st.session_state.cached_limits[user_id]
-  else:
-    if os.path.exists(LIMIT_FILE):
-      try:
-        with open(LIMIT_FILE, "r") as f:
-          data = json.load(f)
-      except Exception:
-        data = {}
-    else:
+  if os.path.exists(LIMIT_FILE):
+    try:
+      with open(LIMIT_FILE, "r") as f:
+        data = json.load(f)
+    except:
       data = {}
-    user_data = data.get(user_id, {"remaining": 50, "reset_time": 0})
-    if "cached_limits" not in st.session_state:
-      st.session_state.cached_limits = {}
-    st.session_state.cached_limits[user_id] = user_data
+  else:
+    data = {}
 
   now = datetime.now().timestamp()
-  # 12 saat keçibsə limiti sıfırla
-  if user_data["remaining"] <= 0 and now >= user_data["reset_time"]:
-    user_data = {"remaining": 50, "reset_time": 0}
-    update_user_limit(user_id, 50, 0)
 
-  return user_data
+  if user_id not in data:
+    data[user_id] = {"remaining": 50, "reset_time": 0}
+
+  # 12 saat keçibsə limiti sıfırla
+  if data[user_id]["remaining"] <= 0 and now >= data[user_id]["reset_time"]:
+    data[user_id]["remaining"] = 50
+    data[user_id]["reset_time"] = 0
+
+  return data[user_id]
 
 
 def update_user_limit(user_id, remaining, reset_time):
   if not user_id:
     user_id = "guest_default"
-  new_entry = {"remaining": remaining, "reset_time": reset_time}
-  if "cached_limits" not in st.session_state:
-    st.session_state.cached_limits = {}
-  st.session_state.cached_limits[user_id] = new_entry
-
   if os.path.exists(LIMIT_FILE):
     try:
       with open(LIMIT_FILE, "r") as f:
         data = json.load(f)
-    except Exception:
+    except:
       data = {}
   else:
     data = {}
-  data[user_id] = new_entry
+  data[user_id] = {"remaining": remaining, "reset_time": reset_time}
   with open(LIMIT_FILE, "w") as f:
     json.dump(data, f)
 
+
+# -----------------------------------------------
 
 # --- SƏHİFƏ TƏNZİMLƏMƏLƏRİ ---
 st.set_page_config(
@@ -81,7 +69,7 @@ st.set_page_config(
     layout="centered",
 )
 
-# --- GİRİŞ EKRANI (SPLASH SCREEN) ---
+# --- GİRİŞ EKRANI (SPLASH SCREEN - 5 SANİYƏ) ---
 if "splash_done" not in st.session_state:
   st.session_state.splash_done = False
 
@@ -158,13 +146,13 @@ if not st.session_state.splash_done:
             """,
         unsafe_allow_html=True,
     )
-    time.sleep(2)
+    time.sleep(5)
 
   splash_placeholder.empty()
   st.session_state.splash_done = True
   st.rerun()
 
-# --- GROQ VƏ SUPABASE QOŞULMASI (CACHE İLƏ SÜRƏTLƏNDİRİLDİ) ---
+# --- GROQ VƏ SUPABASE QOŞULMASI ---
 GROQ_API_KEY = st.secrets.get("GROQ_API_KEY")
 
 if not GROQ_API_KEY:
@@ -173,19 +161,14 @@ if not GROQ_API_KEY:
       " Settings->Secrets hissəsinə əlavə edin."
   )
 
-SUPABASE_URL = "https://supabase.co"
+SUPABASE_URL = "https://iqfxtorbnjvnqsdgloyd.supabase.co"
 SUPABASE_KEY = "sb_publishable_dF7WkdLq8ohQrVkl4SDlHw_w_4os4pt"
 
-
-@st.cache_resource
-def init_supabase():
-  try:
-    return create_client(SUPABASE_URL, SUPABASE_KEY)
-  except Exception:
-    return None
-
-
-supabase: Client = init_supabase()
+supabase: Client = None
+try:
+  supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+except Exception as e:
+  st.error(f"Supabase Qoşulma Xətası: {e}")
 
 # --- STİLLƏR VƏ PRO PSİXOLOJİ VİZUAL ANİMASİYALAR ---
 st.markdown(
@@ -193,7 +176,7 @@ st.markdown(
     <style>
     .stApp {
         background-image: linear-gradient(rgba(10, 15, 35, 0.4), rgba(5, 10, 25, 0.8)), 
-                    url('https://unsplash.com');
+                    url('https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=3840&q=100');
         background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
@@ -313,6 +296,7 @@ if "guest_plan" not in st.session_state:
 if "prev_plan" not in st.session_state:
   st.session_state.prev_plan = st.session_state.guest_plan
 
+# Pro rejimə keçid zamanı yalnız Pro seçildikdə toast bildirişi
 if st.session_state.guest_plan != st.session_state.prev_plan:
   if st.session_state.guest_plan == "Pro":
     st.toast(
@@ -537,6 +521,7 @@ if not user_name:
 if "logged_to_db" not in st.session_state:
   save_user_to_db(user_name, user_email)
 
+
 # --- EKRANDA ASILI QALAN LİMİT PƏNCƏRƏSİ ---
 limit_data_initial = get_user_limit(user_name)
 if (
@@ -555,6 +540,7 @@ if (
 
   limit_lock_dialog()
   st.session_state.limit_alert_shown = True
+# -------------------------------------------------------------
 
 
 # --- MİNİMALİST ANİMASİYA ---
@@ -625,7 +611,7 @@ def generate_image_url(prompt_text, style="Default"):
   full_prompt = prompt_text + style_modifiers.get(style, "")
   encoded_prompt = urllib.parse.quote(full_prompt)
   return (
-      f"https://pollinations.ai{encoded_prompt}?width=1024&height=1024&nologo=true&seed={uuid.uuid4().int % 10000}"
+      f"https://image.pollinations.ai/prompt/{encoded_prompt}?width=1024&height=1024&nologo=true&seed={uuid.uuid4().int % 10000}"
   )
 
 
@@ -655,31 +641,28 @@ def generate_music_track(prompt_text):
   tracks = [
       (
           "Lo-Fi Chill Beat",
-          "https://soundhelix.com",
+          "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
       ),
       (
           "Cyberpunk Synthwave",
-          "https://soundhelix.com",
+          "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
       ),
       (
           "Epic Cinematic Orchestra",
-          "https://soundhelix.com",
+          "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
       ),
       (
           "Modern Trap Beat",
-          "https://soundhelix.com",
+          "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3",
       ),
   ]
+  import random
+
   selected_name, selected_url = random.choice(tracks)
   return selected_name, selected_url
 
 
-# --- GROQ ENGINE (SİZİN ORİJİNAL MODELLƏRİNİZ + HTTP SESSION KEŞİ) ---
-@st.cache_resource
-def get_http_session():
-  return requests.Session()
-
-
+# --- YENİ GROQ ENGINE (TARİXÇƏNİN QISALDILMASI - SON 4-5 MESAJ) ---
 def ask_groq_ai(messages_history, user_plan="Flash"):
   if not GROQ_API_KEY:
     return "⚠️ GROQ_API_KEY Secrets bölməsində tapılmadı!"
@@ -722,6 +705,7 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
   }
 
   formatted_messages = [{"role": "system", "content": system_instruction}]
+
   trimmed_history = (
       messages_history[-5:] if len(messages_history) > 5 else messages_history
   )
@@ -743,7 +727,6 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
       "mixtral-8x7b-32768",
   ]
 
-  session = get_http_session()
   last_error = ""
   for model_name in models_to_try:
     payload = {
@@ -753,11 +736,11 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
         "max_tokens": 4096,
     }
     try:
-      res = session.post(
-          "https://groq.com",
+      res = requests.post(
+          "https://api.groq.com/openai/v1/chat/completions",
           json=payload,
           headers=headers,
-          timeout=10,
+          timeout=15,
       )
       if res.status_code == 200:
         return res.json()["choices"][0]["message"]["content"]
@@ -840,6 +823,7 @@ limit_data = get_user_limit(user_name)
 st.sidebar.markdown(f"### ⚡ Limit: {limit_data['remaining']} / 50")
 st.sidebar.progress(max(0, limit_data["remaining"]) / 50.0)
 
+# Pro Rejimdə Yalnız Pro Aktiv Olanda Görünən Yan Panel Vizualı
 if st.session_state.guest_plan == "Pro":
   st.sidebar.markdown("---")
   st.sidebar.markdown(
@@ -856,6 +840,7 @@ if st.session_state.guest_plan == "Pro":
 if limit_data["remaining"] <= 0:
   reset_dt = datetime.fromtimestamp(limit_data["reset_time"])
   st.sidebar.error(f"Limit bitib! Yenilənmə: {reset_dt.strftime('%H:%M')}")
+# --------------------------------------------------------
 
 st.sidebar.markdown("---")
 st.sidebar.markdown(f"### 💬 {lang['history']}")
@@ -974,6 +959,7 @@ with col_top2:
       st.session_state.show_aliai = not st.session_state.show_aliai
       st.rerun()
 
+# Dinamik Logo Seçimi (Flash rejimində "AliGo", Pro rejimində "AliGo PRO")
 logo_class = (
     "aligo-logo-pro" if st.session_state.guest_plan == "Pro" else "aligo-logo"
 )
@@ -1020,6 +1006,7 @@ with col_q4:
 
 st.markdown("<br>", unsafe_allow_html=True)
 
+# --- YALNIZ PRO REJİMDƏ AKTİV OLAN PSİXOLOJİ VİZUAL HİYLƏLƏR ---
 if st.session_state.guest_plan == "Pro":
   st.markdown(
       """
@@ -1030,49 +1017,6 @@ if st.session_state.guest_plan == "Pro":
         """,
       unsafe_allow_html=True,
   )
-
-
-# --- ÜMUMİ CAVAB EMALI FUNKSİYASI ---
-def process_user_request(prompt_text, current_chat):
-  placeholder = st.empty()
-  with placeholder.container():
-    show_small_spinner()
-
-  limit_data_check = get_user_limit(user_name)
-  if limit_data_check["remaining"] > 0:
-    selected_style = st.session_state.get("image_style", "Default")
-    if is_image_request(prompt_text):
-      img_url = generate_image_url(prompt_text, selected_style)
-      response = f"🎨 İstədiyiniz şəkil yaradıldı:\n\n__IMAGE_URL__{img_url}"
-    elif is_music_request(prompt_text):
-      track_name, track_url = generate_music_track(prompt_text)
-      response = (
-          "🎵 İstədiyiniz musiqi/audio parçası hazırlandı:"
-          f" **{track_name}**\n\n__MUSIC_URL__{track_url}"
-      )
-    else:
-      history_for_api = [
-          {"role": m["role"], "content": m["content"]}
-          for m in current_chat["messages"]
-      ]
-      response = ask_groq_ai(history_for_api, st.session_state.guest_plan)
-
-    new_remaining = limit_data_check["remaining"] - 1
-    reset_time = limit_data_check["reset_time"]
-    if new_remaining <= 0:
-      reset_time = (datetime.now() + timedelta(hours=12)).timestamp()
-    update_user_limit(user_name, new_remaining, reset_time)
-  else:
-    reset_dt = datetime.fromtimestamp(limit_data_check["reset_time"])
-    response = (
-        "🛑 **Limitiniz bitdi!** Siz günlük 50 sual limitinizi"
-        f" doldurmusunuz. Lütfən **12 saat sonra** ({reset_dt.strftime('%H:%M')})"
-        " yenidən cəhd edin."
-    )
-
-  placeholder.empty()
-  return response
-
 
 if st.session_state.show_aliai:
   current_chat = st.session_state.chats.get(
@@ -1096,7 +1040,45 @@ if st.session_state.show_aliai:
     if current_chat["title"] == lang["new_chat"]:
       current_chat["title"] = p_text[:20] + "..."
 
-    response = process_user_request(p_text, current_chat)
+    placeholder = st.empty()
+    with placeholder.container():
+      show_small_spinner()
+
+    # --- LİMİT YOXLAMASI 1 ---
+    limit_data_check = get_user_limit(user_name)
+    if limit_data_check["remaining"] > 0:
+      selected_style = st.session_state.get("image_style", "Default")
+      if is_image_request(p_text):
+        img_url = generate_image_url(p_text, selected_style)
+        response = f"🎨 İstədiyiniz şəkil yaradıldı:\n\n__IMAGE_URL__{img_url}"
+      elif is_music_request(p_text):
+        track_name, track_url = generate_music_track(p_text)
+        response = (
+            "🎵 İstədiyiniz musiqi/audio parçası hazırlandı:"
+            f" **{track_name}**\n\n__MUSIC_URL__{track_url}"
+        )
+      else:
+        history_for_api = [
+            {"role": m["role"], "content": m["content"]}
+            for m in current_chat["messages"]
+        ]
+        response = ask_groq_ai(history_for_api, st.session_state.guest_plan)
+
+      new_remaining = limit_data_check["remaining"] - 1
+      reset_time = limit_data_check["reset_time"]
+      if new_remaining <= 0:
+        reset_time = (datetime.now() + timedelta(hours=12)).timestamp()
+      update_user_limit(user_name, new_remaining, reset_time)
+    else:
+      reset_dt = datetime.fromtimestamp(limit_data_check["reset_time"])
+      response = (
+          "🛑 **Limitiniz bitdi!** Siz günlük 50 sual limitinizi"
+          f" doldurmusunuz. Lütfən **12 saat sonra** ({reset_dt.strftime('%H:%M')})"
+          " yenidən cəhd edin."
+      )
+    # ------------------------------------------
+
+    placeholder.empty()
     current_chat["messages"].append({"role": "assistant", "content": response})
     st.rerun()
 
@@ -1268,7 +1250,45 @@ if st.session_state.show_aliai:
     if current_chat["title"] == lang["new_chat"]:
       current_chat["title"] = prompt[:20] + "..." if prompt else "Media Söhbəti"
 
-    response = process_user_request(prompt if prompt else "", current_chat)
+    placeholder = st.empty()
+    with placeholder.container():
+      show_small_spinner()
+
+    # --- LİMİT YOXLAMASI 2 ---
+    limit_data_check2 = get_user_limit(user_name)
+    if limit_data_check2["remaining"] > 0:
+      selected_style = st.session_state.get("image_style", "Default")
+      if is_image_request(prompt if prompt else ""):
+        img_url = generate_image_url(prompt, selected_style)
+        response = f"🎨 İstədiyiniz şəkil yaradıldı:\n\n__IMAGE_URL__{img_url}"
+      elif is_music_request(prompt if prompt else ""):
+        track_name, track_url = generate_music_track(prompt)
+        response = (
+            "🎵 İstədiyiniz musiqi/audio parçası hazırlandı:"
+            f" **{track_name}**\n\n__MUSIC_URL__{track_url}"
+        )
+      else:
+        history_for_api = [
+            {"role": m["role"], "content": m["content"]}
+            for m in current_chat["messages"]
+        ]
+        response = ask_groq_ai(history_for_api, st.session_state.guest_plan)
+
+      new_remaining = limit_data_check2["remaining"] - 1
+      reset_time = limit_data_check2["reset_time"]
+      if new_remaining <= 0:
+        reset_time = (datetime.now() + timedelta(hours=12)).timestamp()
+      update_user_limit(user_name, new_remaining, reset_time)
+    else:
+      reset_dt = datetime.fromtimestamp(limit_data_check2["reset_time"])
+      response = (
+          "🛑 **Limitiniz bitdi!** Siz günlük 50 sual limitinizi"
+          f" doldurmusunuz. Lütfən **12 saat sonra** ({reset_dt.strftime('%H:%M')})"
+          " yenidən cəhd edin."
+      )
+    # ------------------------------------------
+
+    placeholder.empty()
     current_chat["messages"].append({"role": "assistant", "content": response})
     st.rerun()
 
@@ -1377,6 +1397,44 @@ else:
     if current_chat["title"] == lang["new_chat"]:
       current_chat["title"] = search_query[:20] + "..."
 
-    ai_resp = process_user_request(search_query, current_chat)
+    placeholder = st.empty()
+    with placeholder.container():
+      show_small_spinner()
+
+    # --- LİMİT YOXLAMASI 3 ---
+    limit_data_check3 = get_user_limit(user_name)
+    if limit_data_check3["remaining"] > 0:
+      selected_style = st.session_state.get("image_style", "Default")
+      if is_image_request(search_query):
+        img_url = generate_image_url(search_query, selected_style)
+        ai_resp = f"🎨 İstədiyiniz şəkil yaradıldı:\n\n__IMAGE_URL__{img_url}"
+      elif is_music_request(search_query):
+        track_name, track_url = generate_music_track(search_query)
+        ai_resp = (
+            "🎵 İstədiyiniz musiqi/audio parçası hazırlandı:"
+            f" **{track_name}**\n\n__MUSIC_URL__{track_url}"
+        )
+      else:
+        history_for_api = [
+            {"role": m["role"], "content": m["content"]}
+            for m in current_chat["messages"]
+        ]
+        ai_resp = ask_groq_ai(history_for_api, st.session_state.guest_plan)
+
+      new_remaining = limit_data_check3["remaining"] - 1
+      reset_time = limit_data_check3["reset_time"]
+      if new_remaining <= 0:
+        reset_time = (datetime.now() + timedelta(hours=12)).timestamp()
+      update_user_limit(user_name, new_remaining, reset_time)
+    else:
+      reset_dt = datetime.fromtimestamp(limit_data_check3["reset_time"])
+      ai_resp = (
+          "🛑 **Limitiniz bitdi!** Siz günlük 50 sual limitinizi"
+          f" doldurmusunuz. Lütfən **12 saat sonra** ({reset_dt.strftime('%H:%M')})"
+          " yenidən cəhd edin."
+      )
+    # ------------------------------------------
+
+    placeholder.empty()
     current_chat["messages"].append({"role": "assistant", "content": ai_resp})
     st.rerun()
