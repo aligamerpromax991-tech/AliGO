@@ -6,12 +6,13 @@ import urllib.parse
 import uuid
 from datetime import datetime, timedelta
 from PIL import Image, ImageEnhance, ImageOps
-import requests  # <--- Bu sətri əlavə edin
+import requests
 import streamlit as st
 from supabase import Client, create_client
 
 # --- SMART CACHING VƏ LİMİT SİSTEMİ FUNKSİYALARI ---
 LIMIT_FILE = "aligo_limits.json"
+_LIMIT_CACHE = None
 
 
 @st.cache_data(ttl=60)
@@ -19,17 +20,31 @@ def get_cached_system_status():
   return {"status": "Online", "engine": "Groq Ultra-Speed"}
 
 
-def get_user_limit(user_id):
-  if not user_id:
-    user_id = "guest_default"
+@st.cache_resource
+def get_http_session():
+  return requests.Session()
+
+
+def _load_limits_data():
+  global _LIMIT_CACHE
+  if _LIMIT_CACHE is not None:
+    return _LIMIT_CACHE
   if os.path.exists(LIMIT_FILE):
     try:
       with open(LIMIT_FILE, "r") as f:
         data = json.load(f)
-    except:
+    except Exception:
       data = {}
   else:
     data = {}
+  _LIMIT_CACHE = data
+  return _LIMIT_CACHE
+
+
+def get_user_limit(user_id):
+  if not user_id:
+    user_id = "guest_default"
+  data = _load_limits_data()
 
   now = datetime.now().timestamp()
 
@@ -45,19 +60,17 @@ def get_user_limit(user_id):
 
 
 def update_user_limit(user_id, remaining, reset_time):
+  global _LIMIT_CACHE
   if not user_id:
     user_id = "guest_default"
-  if os.path.exists(LIMIT_FILE):
-    try:
-      with open(LIMIT_FILE, "r") as f:
-        data = json.load(f)
-    except:
-      data = {}
-  else:
-    data = {}
+  data = dict(_load_limits_data())
   data[user_id] = {"remaining": remaining, "reset_time": reset_time}
-  with open(LIMIT_FILE, "w") as f:
-    json.dump(data, f)
+  _LIMIT_CACHE = data
+  try:
+    with open(LIMIT_FILE, "w") as f:
+      json.dump(data, f)
+  except Exception:
+    pass
 
 
 # -----------------------------------------------
@@ -164,9 +177,15 @@ if not GROQ_API_KEY:
 SUPABASE_URL = "https://iqfxtorbnjvnqsdgloyd.supabase.co"
 SUPABASE_KEY = "sb_publishable_dF7WkdLq8ohQrVkl4SDlHw_w_4os4pt"
 
+
+@st.cache_resource
+def get_supabase_client(url, key):
+  return create_client(url, key)
+
+
 supabase: Client = None
 try:
-  supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+  supabase = get_supabase_client(SUPABASE_URL, SUPABASE_KEY)
 except Exception as e:
   st.error(f"Supabase Qoşulma Xətası: {e}")
 
@@ -176,7 +195,7 @@ st.markdown(
     <style>
     .stApp {
         background-image: linear-gradient(rgba(10, 15, 35, 0.4), rgba(5, 10, 25, 0.8)), 
-                    url('https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=3840&q=100');
+                    url('https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=1920&q=80');
         background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
@@ -329,6 +348,9 @@ if "ai_persona" not in st.session_state:
 
 if "show_file_uploader" not in st.session_state:
   st.session_state.show_file_uploader = False
+
+if "last_groq_meta" not in st.session_state:
+  st.session_state.last_groq_meta = None
 
 # --- İNTERAKTİV ONBOARDING ---
 if "onboarding_done" not in st.session_state:
@@ -722,11 +744,12 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
       formatted_messages.append({"role": role, "content": str(content_val)})
 
   models_to_try = [
-      "openai/gpt-oss-120b",
       "llama-3.3-70b-versatile",
+      "openai/gpt-oss-120b",
       "mixtral-8x7b-32768",
   ]
 
+  session = get_http_session()
   last_error = ""
   for model_name in models_to_try:
     payload = {
@@ -735,14 +758,17 @@ def ask_groq_ai(messages_history, user_plan="Flash"):
         "temperature": st.session_state.ai_temp,
         "max_tokens": 4096,
     }
+    t0 = time.perf_counter()
     try:
-      res = requests.post(
+      res = session.post(
           "https://api.groq.com/openai/v1/chat/completions",
           json=payload,
           headers=headers,
-          timeout=15,
+          timeout=10,
       )
+      elapsed = time.perf_counter() - t0
       if res.status_code == 200:
+        st.session_state.last_groq_meta = f"{model_name} ({elapsed:.2f}s)"
         return res.json()["choices"][0]["message"]["content"]
       else:
         last_error = f"HTTP {res.status_code}: {res.text}"
@@ -822,6 +848,9 @@ st.sidebar.markdown("---")
 limit_data = get_user_limit(user_name)
 st.sidebar.markdown(f"### ⚡ Limit: {limit_data['remaining']} / 50")
 st.sidebar.progress(max(0, limit_data["remaining"]) / 50.0)
+
+if st.session_state.last_groq_meta:
+  st.sidebar.caption(f"⏱️ Son cavab: {st.session_state.last_groq_meta}")
 
 # Pro Rejimdə Yalnız Pro Aktiv Olanda Görünən Yan Panel Vizualı
 if st.session_state.guest_plan == "Pro":
@@ -1438,3 +1467,4 @@ else:
     placeholder.empty()
     current_chat["messages"].append({"role": "assistant", "content": ai_resp})
     st.rerun()
+```[cite: 1]
